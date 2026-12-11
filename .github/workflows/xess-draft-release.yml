@@ -1,0 +1,53 @@
+name: Create XeSS draft Release
+
+# This workflow ONLY creates a DRAFT. It never publishes and never downloads game files.
+# After validation, push release/READY_TO_DRAFT on xess/amd-rc4 to trigger it.
+on:
+  push:
+    branches:
+      - xess/amd-rc4
+    paths:
+      - 'release/READY_TO_DRAFT'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure the exact XeSS source build passed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATED_SOURCE_COMMIT: e19ec916e8d353ed9b187a739b0ac98e3b5fcb94
+        run: |
+          set -euo pipefail
+          test -f crates/larp-gpu/src/xess.rs
+          test -f crates/larp-gpu/src/xefg.rs
+          git merge-base --is-ancestor "$VALIDATED_SOURCE_COMMIT" HEAD
+          git diff --quiet "$VALIDATED_SOURCE_COMMIT" HEAD -- apps crates Cargo.toml Cargo.lock rust-toolchain.toml
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow xess-windows.yml --branch xess/amd-rc4 --limit 30 --json headSha,status,conclusion \
+            | jq -e --arg sha "$VALIDATED_SOURCE_COMMIT" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")'
+
+      - name: Prepare a private draft (assets uploaded separately)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG='v1.3.1-amd-rc.4-XeSS'
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists. Not editing or publishing it."
+            exit 0
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --draft --prerelease \
+            --title 'LarpCity v1.3.1-amd-rc.4 + XeSS SR/FG (Experimental)' \
+            --notes-file RELEASE-NOTES-XESS.md
+          echo "Draft created, NOT published; attach FULL/UPDATE/source archives and check licensing before publishing."
