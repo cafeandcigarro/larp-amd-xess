@@ -1,0 +1,7 @@
+# SHA-256 checksums for the prepared experimental XeSS RC.4 packages
+# Generated from the actual archives, 2026-12-11.
+# Verify the downloaded bytes before installation.
+24ecdd4aee838fb59523571199614109ef6e10d7be4dd4fd11354187516493b8  larp-v1.3.1-amd-rc.4-XeSS-FULL.zip
+745ba7a35fdeef02a4e87bdde07036698442221c3f8cf156bccd58a3f70714b7  larp-v1.3.1-amd-rc.4-XeSS-UPDATE.zip
+36c3d3de5f3621af43160da7b3b984913d5a0711b696dfde15d6de02970708ca  larp-v1.3.1-amd-rc.4-XeSS-source.zip
+b0b39f45ea50e04ade510e6de5171a07b9fa8e11f7cb9d446367986133928fd1  larp-v1.3.1-amd-rc.4-XeSS-source.tar.gz
