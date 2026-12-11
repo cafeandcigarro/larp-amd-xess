@@ -1,0 +1,11 @@
+XeSS AMD RC.4 experimental community release — DRAFT ONLY.
+
+This marker triggers creation of a private draft Release with English notes.
+The GitHub source tree contains the XeSS SR/FG implementation from commit e19ec916e8d353ed9b187a739b0ac98e3b5fcb94.
+The previous Windows build artifact matches the prepared FULL and UPDATE executable (SHA-256 bee0d81bef605c6e192e73238f913c131e7c1694bd2bdacb16344bca218bed4c).
+
+Before publishing publicly:
+- Confirm the new xess-windows.yml build succeeded.
+- Upload the four verified release archives and SHA256SUMS.txt.
+- Review attribution and third-party notices.
+- Do not publish without verifying the assets and English release notes.
