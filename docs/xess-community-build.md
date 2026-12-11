@@ -6,7 +6,7 @@
 
 This branch targets LarpCity **v1.3.1-amd-rc.4** and integrates Intel XeSS Super Resolution (SR) and XeSS Frame Generation (FG). It retains the AMD RC.4 baseline, including its existing graphics and streaming changes.
 
-**Development status:** The XeSS-enhanced source still needs to be fully committed into this branch and validated here. Do not treat the presence of this document or the workflow as proof that the current branch can already build XeSS.
+**Development status:** XeSS SR/FG source has been committed to `xess/amd-rc4`. An automated Windows build is being validated independently on this branch. Do not treat the presence of source code alone as proof that every build or runtime configuration works.
 
 ## Development and validation history
 
@@ -21,7 +21,7 @@ These observations are limited to one machine and one previous experimental buil
 
 ## Building the integrated source
 
-Once the XeSS implementation has been committed (including `crates/larp-gpu/src/xess.rs` and `crates/larp-gpu/src/xefg.rs`), use Windows with the MSVC Rust toolchain:
+The integration includes `crates/larp-gpu/src/xess.rs` and `crates/larp-gpu/src/xefg.rs`. Use Windows with the MSVC Rust toolchain:
 
 ```powershell
 cargo check -p larp-gpu --locked
