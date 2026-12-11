@@ -1,5 +1,9 @@
 # LarpCity (`larp`)
 
+> **Unofficial AMD RC.4 + Intel XeSS community branch.** This fork's `xess/amd-rc4` branch is preparing experimental XeSS SR/FG integration. **The integration source has not yet been fully committed or independently built from this branch; no release is published yet.** The upstream LarpCity documentation follows below.
+>
+> **XeSS project documents:** [Development, testing & build validation](docs/xess-community-build.md) · [Draft release notes](RELEASE-NOTES-XESS.md) · [Windows build workflow](.github/workflows/xess-windows.yml)
+
 [![CI](https://github.com/larpcity/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/larpcity/larp/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/larpcity/larp?label=latest%20stable)](https://github.com/larpcity/larp/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
