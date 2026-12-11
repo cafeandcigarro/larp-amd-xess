@@ -1,0 +1,86 @@
+name: XeSS Windows build (source)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - xess/amd-rc4
+    paths:
+      - 'crates/**'
+      - 'apps/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xess-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: XeSS source validation (Windows AMD RC.4)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: '1'
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Verify the XeSS source is committed
+        shell: pwsh
+        run: |
+          foreach ($file in @('crates/larp-gpu/src/xess.rs', 'crates/larp-gpu/src/xefg.rs')) {
+            if (!(Test-Path -LiteralPath $file)) {
+              throw "XeSS source is missing: $file. Commit the integrated source before validating or publishing."
+            }
+          }
+
+      - name: Install Rust 1.98.1 (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+          targets: x86_64-pc-windows-msvc
+
+      - name: Create logs directory
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path build-logs | Out-Null
+
+      - name: Check XeSS GPU crate
+        shell: pwsh
+        run: |
+          cargo check -p larp-gpu --locked 2>&1 | Tee-Object -FilePath build-logs/xess-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows release executable
+        shell: pwsh
+        run: |
+          cargo build --release -p larp --locked 2>&1 | Tee-Object -FilePath build-logs/xess-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path -LiteralPath target/release/larp.exe)) {
+            throw 'Rust reported success but target/release/larp.exe was not found.'
+          }
+          Get-FileHash -LiteralPath target/release/larp.exe -Algorithm SHA256 |
+            Format-List | Out-String | Tee-Object -FilePath build-logs/xess-exe-sha256.txt
+
+      - name: Upload compiled emulator (only on success)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-amd-rc4-xess-exe
+          path: target/release/larp.exe
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-amd-rc4-xess-build-logs
+          path: build-logs/
+          retention-days: 7
+          if-no-files-found: warn
