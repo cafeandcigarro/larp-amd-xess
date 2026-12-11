@@ -14692,6 +14692,7 @@ pub(crate) fn present_flags() -> DXGI_PRESENT {
 
 struct Presenter {
     swap_chain: IDXGISwapChain3,
+    xefg: Option<crate::xefg::Running>,
     width: u32,
     height: u32,
     format: DXGI_FORMAT,
@@ -17379,6 +17380,7 @@ impl Host {
                 }
             }
         }
+        let captured_hudless = if p.xefg.is_some() { crate::hudless::presented(texture) } else { None };
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
         let read_now = crate::capture::wanted(frame) || crate::capture::listed(frame);
@@ -17386,7 +17388,7 @@ impl Host {
         // Streamline's frame generation (`crate::slfg`): the swap chain is
         // its own and generates at our present; larp's own stays out.
         let streamline = crate::slfg::live();
-        if !streamline
+        if !streamline && p.xefg.is_none()
             && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now)
         {
             p.meter.frame(p.hwnd);
@@ -17443,10 +17445,24 @@ impl Host {
                 to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
                 list.CopyResource(&back, texture);
             }
+            // XeSS FG needs the world picture at output resolution without any UI planes.
+            // Sousa copies the back buffer after the first plane and before the interface.
+            // Keep RC.4's own composition, barriers and present scheduling intact.
+            let mut plane_hudless = None;
             if drawn {
                 to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
                 if !whole {
                     crate::planes::record(self, list, &back, [width, height], format, texture, format, false);
+                }
+                if p.xefg.is_some() && (!over.is_empty() || !whole) {
+                    if let Some(bare) = crate::xefg::hudless_like(&back) {
+                        to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                        list.ResourceBarrier(&[transition(&bare, crate::xefg::HUDLESS_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                        list.CopyResource(&bare, &back);
+                        list.ResourceBarrier(&[transition(&bare, D3D12_RESOURCE_STATE_COPY_DEST, crate::xefg::HUDLESS_REST)]);
+                        to(&mut state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                        plane_hudless = Some(bare);
+                    }
                 }
                 for plane in &over {
                     crate::planes::record(self, list, &back, [width, height], format, &plane.0.texture, plane.1, true);
@@ -17480,6 +17496,19 @@ impl Host {
             if let Some((before, after)) = to_present {
                 list.ResourceBarrier(&[transition(&back, before, after)]);
             }
+            if let Some(xefg) = &mut p.xefg {
+                let single = captured_hudless.as_ref().filter(|bare| {
+                    let d = bare.GetDesc();
+                    over.is_empty() && whole && d.Format == format
+                        && d.Width == u64::from(width) && d.Height == height
+                });
+                // Prefer the pre-interface copy for multi-plane / rescaled presents;
+                // otherwise use the game's existing pre-HUD capture, if one exists.
+                let hudless = plane_hudless.as_ref()
+                    .map(|bare| (bare, crate::xefg::HUDLESS_REST))
+                    .or_else(|| single.map(|bare| (bare, D3D12_RESOURCE_STATE_COPY_DEST)));
+                crate::xefg::tag(xefg, copy, hudless, [width, height]);
+            }
             crate::cardzones::layer_close(list);
             copy.close();
             let flown = match slot {
@@ -17507,11 +17536,16 @@ impl Host {
             {
                 let _zone = larp_tracy::zone!("swap chain Present");
                 let called = std::time::Instant::now();
-                if streamline {
+                if let Some(xefg) = &p.xefg {
+                    crate::xefg::before_present(xefg);
+                } else if streamline {
                     crate::slfg::before_present(crate::reflex::presenting(), [width, height]);
                 }
-                presented(p.swap_chain.Present(0, present_flags()));
-                if streamline {
+                let result = p.swap_chain.Present(0, present_flags());
+                presented(result);
+                if let Some(xefg) = &mut p.xefg {
+                    crate::xefg::after_present(xefg, result.is_ok());
+                } else if streamline {
                     crate::slfg::after_present();
                 }
                 if flown != 0 {
@@ -17614,10 +17648,14 @@ impl Host {
             };
             // With Streamline's frame generation: through its factory proxy
             // and on its queue proxy, so the swap chain is its proxy.
-            let proxied = crate::slfg::swap_chain_factory(&factory).map(|(proxy, queue)| {
+            let xefg_proxy = crate::xefg::swap_chain(&factory, &self.device, &self.queues[crate::queues::GRAPHICS], hwnd, &desc);
+            let proxied = xefg_proxy.is_none().then(|| crate::slfg::swap_chain_factory(&factory)).flatten().map(|(proxy, queue)| {
                 proxy.CreateSwapChainForHwnd(&queue, hwnd, &desc, None, None).and_then(|s| s.cast::<IDXGISwapChain3>())
             });
-            let swap_chain = match proxied {
+            let (swap_chain, xefg) = if let Some((chain, context)) = xefg_proxy {
+                (chain, Some(context))
+            } else {
+                let chain = match proxied {
                 Some(Ok(swap_chain)) => {
                     crate::slfg::swap_chain_made(true, None);
                     swap_chain
@@ -17631,6 +17669,8 @@ impl Host {
                 None => factory
                     .CreateSwapChainForHwnd(&self.queues[crate::queues::GRAPHICS], hwnd, &desc, None, None)?
                     .cast::<IDXGISwapChain3>()?,
+            };
+                (chain, None)
             };
             crate::hdr::apply_swap_chain(&swap_chain, format);
             // DXGI's own Alt+Enter puts the swap chain into its full-screen
@@ -17681,6 +17721,7 @@ impl Host {
             self.log_video_memory("right after the swap chain is made");
             Ok(Presenter {
                 swap_chain,
+                xefg,
                 width,
                 height,
                 format,

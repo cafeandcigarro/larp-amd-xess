@@ -131,6 +131,9 @@ pub fn set(on: bool) {
 /// For the settings menu: how Anti-Lag 2 stands now. Empty while it runs;
 /// otherwise why it cannot, or where the last change went.
 pub fn status() -> String {
+    if crate::xefg::on() {
+        return "XeLL controla la latencia mientras XeSS FG está activo".into();
+    }
     if !wanted() {
         return String::new();
     }
@@ -165,7 +168,7 @@ fn wanted() -> bool {
 ///   for (`slfg::live() && dlssfg::asked_count() != 0`), since that backend
 ///   generates at each present without a count of ours.
 fn fg_enabled() -> bool {
-    crate::dlssfg::generated_each() != 0
+    crate::xefg::on() || crate::dlssfg::generated_each() != 0
         || (crate::slfg::live() && crate::dlssfg::asked_count() != 0)
 }
 

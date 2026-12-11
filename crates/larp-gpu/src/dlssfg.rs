@@ -246,6 +246,10 @@ fn offered_by(generator: Generator) -> Result<u32, String> {
 
 /// The generator [`ask_generator`] named; unless it named one, DLSS where it
 /// can generate, else FSR where it can.
+pub(crate) fn xess_named() -> bool {
+    ASKED_GENERATOR.load(Relaxed) == 5
+}
+
 fn chosen() -> Generator {
     match ASKED_GENERATOR.load(Relaxed) {
         1 => Generator::Dlss,
@@ -288,7 +292,7 @@ pub fn ask(count: u32) -> u32 {
 pub fn ask_generator(which: Option<u32>) {
     ASKED_GENERATOR.store(
         match which {
-            Some(n @ (1..=4)) => n,
+            Some(n @ (1..=5)) => n,
             _ => 0,
         },
         Relaxed,
@@ -298,6 +302,22 @@ pub fn ask_generator(which: Option<u32>) {
 /// For the settings menu: how frame generation stands against what was
 /// asked for, and which generator generates; empty while none is asked for.
 pub fn status() -> String {
+    if crate::xefg::on() {
+        if !crate::xefg::generating_named() {
+            return "XeSS FG: reinicia LARP para cambiar de generador".into();
+        }
+        let count = crate::xefg::shown_per_frame();
+        return if count > 1 {
+            format!("XeSS FG: {count}x")
+        } else if asked() == 0 && !crate::xefg::by_variable() {
+            String::new()
+        } else {
+            "XeSS FG: esperando fotogramas e información de movimiento".into()
+        };
+    }
+    if crate::xefg::generating_named() {
+        return crate::xefg::why_not_live();
+    }
     let asked = asked();
     if asked == 0 {
         return String::new();
@@ -923,7 +943,7 @@ pub(crate) const CARD_INPUTS: &str = "layer: frame generation's copies of depth 
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
     // Streamline's frame generation (`crate::slfg`) tags the same copies.
-    if generated_each() == 0 && !(crate::slfg::live() && asked() != 0) {
+    if !crate::xefg::requested() && generated_each() == 0 && !(crate::slfg::live() && asked() != 0) {
         return;
     }
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
@@ -1021,6 +1041,41 @@ fn a_discarded_recording_has_no_inputs_when_its_list_is_reused() {
     assert_eq!(take_pending(&mut pending, 1), Some("discarded recording"));
     assert_eq!(take_pending(&mut pending, 1), None);
     assert_eq!(take_pending(&mut pending, 2), Some("another list"));
+}
+
+pub(crate) const XEFG_INPUT_STATE: D3D12_RESOURCE_STATES = INPUT_REST;
+
+pub(crate) struct XefgInputs {
+    pub depth: ID3D12Resource,
+    pub vectors: ID3D12Resource,
+    pub render: [u32; 2],
+    pub vectors_size: [u32; 2],
+    pub vectors_scale: [f32; 2],
+    pub jitter: [f32; 2],
+    pub reset: bool,
+    pub depth_inverted: bool,
+    pub vectors_jittered: bool,
+    pub vectors_at_output: bool,
+    pub camera: ([f32; 16], [f32; 16]),
+}
+
+pub(crate) fn take_for_xefg() -> Option<XefgInputs> {
+    let input = held(&SUBMITTED).take()?;
+    let view = View::of(input.camera.as_ref()?, &input)?;
+    let flatten = |m: M4| std::array::from_fn(|i| m[i / 4][i % 4] as f32);
+    Some(XefgInputs {
+        depth: input.copies.depth.clone(),
+        vectors: input.copies.vectors.clone(),
+        render: input.render,
+        vectors_size: input.vectors_size,
+        vectors_scale: input.vectors_scale,
+        jitter: input.jitter,
+        reset: input.reset,
+        depth_inverted: input.depth_inverted,
+        vectors_jittered: input.vectors_jittered,
+        vectors_at_output: input.vectors_at_output,
+        camera: (flatten(view.from_world), flatten(view.to_clip)),
+    })
 }
 
 type M4 = [[f64; 4]; 4];
@@ -2213,6 +2268,11 @@ pub(crate) fn present(
     // here whether or not this frame is generated: a copy of an earlier
     // frame's composite is never taken for a later one's.
     let hudless = crate::hudless::presented(&shown.texture);
+    // XeSS owns the swap chain. If its proxy could not initialize, do not
+    // silently fall back to another generator while the menu still names XeSS.
+    if xess_named() || crate::xefg::by_variable() {
+        return false;
+    }
     let target = wanted();
     if target.1 == 0 && generated_each() == 0 {
         // Off, and nothing of ours is left.
