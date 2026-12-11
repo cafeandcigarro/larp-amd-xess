@@ -3,15 +3,16 @@ name: XeSS Windows build (source)
 on:
   workflow_dispatch:
   push:
-  branches:
-    - xess/amd-rc4
-    - xess/amd-v1.3.1
+    branches:
+      - xess/amd-rc4
+      - xess/amd-v1.3.1
     paths:
       - 'crates/**'
       - 'apps/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - '.github/workflows/xess-windows.yml'
 
 permissions:
   contents: read
