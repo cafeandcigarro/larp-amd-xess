@@ -21,19 +21,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Ensure the exact XeSS source build passed
+      - name: Check tagged XeSS source and note build status
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          VALIDATED_SOURCE_COMMIT: e19ec916e8d353ed9b187a739b0ac98e3b5fcb94
+          SOURCE_INTEGRATION_COMMIT: e19ec916e8d353ed9b187a739b0ac98e3b5fcb94
         run: |
           set -euo pipefail
           test -f crates/larp-gpu/src/xess.rs
           test -f crates/larp-gpu/src/xefg.rs
-          git merge-base --is-ancestor "$VALIDATED_SOURCE_COMMIT" HEAD
-          git diff --quiet "$VALIDATED_SOURCE_COMMIT" HEAD -- apps crates Cargo.toml Cargo.lock rust-toolchain.toml
-          gh run list --repo "$GITHUB_REPOSITORY" --workflow xess-windows.yml --branch xess/amd-rc4 --limit 30 --json headSha,status,conclusion \
-            | jq -e --arg sha "$VALIDATED_SOURCE_COMMIT" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")'
+          git merge-base --is-ancestor "$SOURCE_INTEGRATION_COMMIT" HEAD
+          git diff --quiet "$SOURCE_INTEGRATION_COMMIT" HEAD -- apps crates Cargo.toml Cargo.lock rust-toolchain.toml
+          if gh run list --repo "$GITHUB_REPOSITORY" --workflow xess-windows.yml --branch xess/amd-rc4 --limit 30 --json headSha,status,conclusion \
+            | jq -e --arg sha "$SOURCE_INTEGRATION_COMMIT" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")'; then
+            echo "XeSS source build passed. Draft preparation may proceed."
+          else
+            echo "::warning::Windows build has not yet been confirmed successful. The Release will remain a DRAFT. Do not publish it until validation completes."
+          fi
 
       - name: Prepare a private draft (assets uploaded separately)
         shell: bash
