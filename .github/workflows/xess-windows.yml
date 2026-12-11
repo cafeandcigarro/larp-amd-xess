@@ -3,8 +3,9 @@ name: XeSS Windows build (source)
 on:
   workflow_dispatch:
   push:
-    branches:
-      - xess/amd-rc4
+  branches:
+    - xess/amd-rc4
+    - xess/amd-v1.3.1
     paths:
       - 'crates/**'
       - 'apps/**'
